@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lte_shop_db
+    environment:
+      POSTGRES_USER: lteshop
+      POSTGRES_PASSWORD: lteshop_secure_pass
+      POSTGRES_DB: lte_shop
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - lte_shop_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lteshop"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: lte_shop_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - lte_shop_network
+
+  api:
+    build:
+      context: ./packages/api
+      dockerfile: Dockerfile
+      target: development
+    container_name: lte_shop_api
+    environment:
+      DATABASE_URL: postgresql://lteshop:lteshop_secure_pass@postgres:5432/lte_shop
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: development
+      PORT: 3000
+      BASE_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./packages/api/src:/app/src
+      - ./uploads:/app/uploads
+      - api_node_modules:/app/node_modules
+    networks:
+      - lte_shop_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: sh -c "npx prisma generate && npx prisma migrate deploy && npm run dev"
+
+  bot:
+    build:
+      context: ./packages/bot
+      dockerfile: Dockerfile
+      target: development
+    container_name: lte_shop_bot
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-8459024857:AAGO1_1P7K7aYt4-nmdtDWVuDWE0uz1m4Tc}
+      API_URL: http://api:3000
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: development
+    volumes:
+      - ./packages/bot/src:/app/src
+      - ./uploads:/app/uploads
+      - bot_node_modules:/app/node_modules
+    networks:
+      - lte_shop_network
+    depends_on:
+      - api
+    command: npm run dev
+
+volumes:
+  postgres_data:
+  api_node_modules:
+  bot_node_modules:
+
+networks:
+  lte_shop_network:
+    driver: bridge

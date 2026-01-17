@@ -1,0 +1,104 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  OPERATOR
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+model User {
+  id              String   @id @default(uuid())
+  telegramId      BigInt   @unique @map("telegram_id")
+  username        String?
+  firstName       String?  @map("first_name")
+  lastName        String?  @map("last_name")
+  role            UserRole @default(CUSTOMER)
+  isBlocked       Boolean  @default(false) @map("is_blocked")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  orders          Order[]
+
+  @@map("users")
+  @@index([telegramId])
+  @@index([role])
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  slug        String   @unique
+  isActive    Boolean  @default(true) @map("is_active")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  photos      Photo[]
+
+  @@map("categories")
+  @@index([slug])
+}
+
+model Photo {
+  id            String    @id @default(uuid())
+  title         String
+  description   String?
+  price         Decimal   @db.Decimal(10, 2)
+  previewUrl    String    @map("preview_url")
+  fullUrl       String    @map("full_url")
+  fileSize      BigInt    @map("file_size")
+  width         Int
+  height        Int
+  categoryId    String    @map("category_id")
+  isLte         Boolean   @default(false) @map("is_lte")
+  lteEndDate    DateTime? @map("lte_end_date")
+  isActive      Boolean   @default(true) @map("is_active")
+  viewCount     Int       @default(0) @map("view_count")
+  purchaseCount Int       @default(0) @map("purchase_count")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  category      Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  orders        Order[]
+
+  @@map("photos")
+  @@index([categoryId])
+  @@index([isActive, isLte])
+}
+
+model Order {
+  id              String      @id @default(uuid())
+  orderNumber     String      @unique @map("order_number")
+  userId          String      @map("user_id")
+  photoId         String      @map("photo_id")
+  amount          Decimal     @db.Decimal(10, 2)
+  status          OrderStatus @default(PENDING)
+  paymentId       String?     @unique @map("payment_id")
+  paymentProvider String?     @map("payment_provider")
+  deliveredAt     DateTime?   @map("delivered_at")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photo           Photo       @relation(fields: [photoId], references: [id], onDelete: Restrict)
+
+  @@map("orders")
+  @@index([userId])
+  @@index([status])
+}
